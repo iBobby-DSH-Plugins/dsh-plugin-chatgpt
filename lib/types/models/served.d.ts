@@ -34,6 +34,7 @@ export declare const SERVED_MEASURED_ON = "2026-10-04";
  * made this list necessary.
  */
 export declare const SERVED_MODELS: readonly ServedModel[];
+export declare function validatedListedReasoningEfforts(id: string): readonly string[] | undefined;
 /** One model this route serves, and the facts measured about it. */
 export interface ServedModel {
     /** The model id to pass on a request. */

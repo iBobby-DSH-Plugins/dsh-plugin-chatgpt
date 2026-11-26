@@ -142,6 +142,18 @@ describe('describableModels', () => {
     assert.equal(model.defaultReasoningEffort, 'high')
   })
 
+  it('does not intersect endpoint reasoning declarations with the bundled catalog', () => {
+    const slug = 'gpt-6.1-sol' // Present in the bundled catalog without ultra.
+    const declared = describeModel({ slug, reasoningLevels: [{ effort: 'ultra', description: 'Deepest' }], defaultReasoningLevel: 'ultra' })
+    assert.deepEqual(declared.reasoningEfforts, [{ id: 'ultra', name: 'Ultra', description: 'Deepest' }])
+    assert.equal(declared.defaultReasoningEffort, 'ultra')
+
+    const empty = describeModel({ slug, reasoningLevels: [] })
+    assert.equal(empty.reasoningEfforts, undefined)
+    assert.equal(empty.defaultReasoningEffort, undefined)
+    assert.equal(empty.metadataSource, 'endpoint')
+  })
+
   it('falls back to the catalog for a model the endpoint did not describe', () => {
     // A listing that carries only the slug is still answerable: the catalog
     // describes the model, which is the reason it is bundled.

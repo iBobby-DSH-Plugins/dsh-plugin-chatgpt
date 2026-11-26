@@ -390,45 +390,45 @@ describe('ChatGptAdapter', () => {
     }
   })
 
-  it('offers the levels the model accepts, not the ones the listing advertises', async () => {
-    // Measured on a live account: the listing advertised `ultra` for
-    // gpt-6-astra and the API answered a request carrying it with
-    // `400 invalid_value`. A listing entry is advisory; a rejected level fails
-    // the whole turn.
-    const endpointUrl = await endpoint({
-      listing: {
-        models: [{
-          slug: 'gpt-6-astra',
-          visibility: 'list',
-          reasoningLevels: [
-            { effort: 'low' }, { effort: 'medium' }, { effort: 'high' },
-            { effort: 'xhigh' }, { effort: 'max' }, { effort: 'ultra' },
-          ],
-          defaultReasoningLevel: 'ultra',
-        }],
-      },
-    })
+  it('overrides only the tested model ids with the validator’s model-specific choices', async () => {
+    const fromLow = ['gpt-6-astra', 'gpt-6.1-sol', 'gpt-6.2-astra', 'gpt-6.2-sol']
+    const fromNone = ['gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-6-sol', 'gpt-6-luna', 'gpt-6.1-terra']
+    const newModel = 'gpt-6.2-terra'
+    const ids = [...fromLow, ...fromNone, newModel]
+    const common = ['low', 'medium', 'high', 'xhigh', 'max']
+    const declared = [...common, 'ultra']
+    const endpointUrl = await endpoint({ listing: { models: ids.map(slug => ({
+      slug,
+      visibility: 'list',
+      default_reasoning_level: slug === 'gpt-6.2-astra' ? 'low' : 'ultra',
+      supported_reasoning_levels: declared.map(effort => ({ effort })),
+    })) } })
     const adapter = adapterFor(await signedIn(), endpointUrl.url)
+    const offered = await adapter.listModels()
 
-    const model = (await adapter.listModels()).find(entry => entry.id === 'gpt-6-astra')
-
-    assert.deepEqual(model?.reasoningEfforts?.map(effort => effort.id), [
-      'low', 'medium', 'high', 'xhigh', 'max',
-    ])
-    assert.equal(model?.defaultReasoningEffort, 'medium')
+    assert.deepEqual(offered.map(model => model.id), ids)
+    for (const id of ids) {
+      const expected = id === newModel ? declared : fromNone.includes(id) ? ['none', ...common] : common
+      const defaultEffort = id === newModel ? 'ultra' : id === 'gpt-6.2-astra' ? 'low' : 'medium'
+      const model = offered.find(entry => entry.id === id)
+      const resolved = await adapter.resolveModel('chatgpt', id)
+      assert.deepEqual(model?.reasoningEfforts?.map(effort => effort.id), expected, id)
+      assert.deepEqual(resolved.reasoning?.efforts.map(effort => effort.id), expected, id)
+      assert.equal(model?.defaultReasoningEffort, defaultEffort, id)
+      assert.equal(resolved.reasoning?.defaultEffort, defaultEffort, id)
+    }
   })
 
-  it('offers the level the catalog omits but the model accepts', async () => {
-    // The bundled catalog maps `none` to unsupported for the gpt-5.6 models and
-    // the API accepts it, so neither source alone produces the right set.
-    const endpointUrl = await endpoint({
-      listing: { models: [{ slug: 'gpt-5.6-sol', visibility: 'list' }] },
-    })
+  it('does not add GPT-6.2 to the roster when absent but applies its override to direct resolution', async () => {
+    const endpointUrl = await endpoint({ listing: { models: [] } })
     const adapter = adapterFor(await signedIn(), endpointUrl.url)
+    const offered = await adapter.listModels()
 
-    const model = (await adapter.listModels()).find(entry => entry.id === 'gpt-5.6-sol')
-
-    assert.ok(model?.reasoningEfforts?.some(effort => effort.id === 'none'))
+    assert.ok(!offered.some(({ id }) => id === 'gpt-6.2-astra' || id === 'gpt-6.2-sol'))
+    const direct = await adapter.resolveModel('chatgpt', 'gpt-6.2-sol')
+    assert.deepEqual(direct.reasoning?.efforts.map(effort => effort.id), ['low', 'medium', 'high', 'xhigh', 'max'])
+    assert.deepEqual(offered.find(({ id }) => id === 'gpt-6-luna')?.reasoningEfforts?.map(effort => effort.id),
+      ['none', 'low', 'medium', 'high', 'xhigh', 'max'])
   })
 
   it('uses name-based context defaults even for unlisted models', async () => {

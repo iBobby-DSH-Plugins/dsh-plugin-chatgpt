@@ -38,7 +38,7 @@ import { join } from 'node:path'
 import { RESOURCE } from './auth/protocol.ts'
 import type { ResponsesEvent } from './api/events.ts'
 import { describableModels, describeModel, effortLabel, type DescribedModel, type ListedModel } from './models/describe.ts'
-import { ROUTE_MAX_CONTEXT_WINDOW, ROUTE_MAX_OUTPUT_TOKENS, SERVED_MODELS, servedRecord } from './models/served.ts'
+import { ROUTE_MAX_CONTEXT_WINDOW, ROUTE_MAX_OUTPUT_TOKENS, SERVED_MODELS, validatedListedReasoningEfforts, servedRecord } from './models/served.ts'
 import {
   readModelOverrides, writeModelOverrides, type ModelOverridesFile, type ModelSwitchView,
 } from './models/switches.ts'
@@ -750,7 +750,7 @@ export class ChatGptAdapter {
       ? SERVED_MODELS
           .filter(entry => !entry.advertised && !present.has(entry.id))
           .map(entry => {
-            const described = describeModel({ slug: entry.id })
+            const described = this.withMeasurement(describeModel({ slug: entry.id }))
             // No account default is available. Keep the bundled default and
             // retain the observed route maximum as descriptive metadata only.
             return {
@@ -774,17 +774,17 @@ export class ChatGptAdapter {
    */
   private withMeasurement(model: DescribedModel): DescribedModel {
     const record = servedRecord(model.id)
-    if (record === undefined) return model
-    const efforts = record.reasoningEfforts.map(effort => ({ id: effort, name: effortLabel(effort) }))
-    // `medium` is the published default wherever the model accepts it, matching
-    // what the endpoint reports for the models it describes.
-    const preferred = record.reasoningEfforts.includes('medium') ? 'medium' : undefined
+    const efforts = record?.reasoningEfforts ?? validatedListedReasoningEfforts(model.id)
+    if (efforts === undefined) return model
+    // Preserve the historical default for served records. The GPT-6.2
+    // validation reported allowed choices, not a different default.
+    const declared = model.defaultReasoningEffort
+    const preferred = record === undefined && declared !== undefined && efforts.includes(declared)
+      ? declared : efforts.includes('medium') ? 'medium' : efforts[0]
     return {
       ...model,
-      reasoningEfforts: efforts,
-      ...preferred === undefined
-        ? model.defaultReasoningEffort === undefined ? {} : { defaultReasoningEffort: model.defaultReasoningEffort }
-        : { defaultReasoningEffort: preferred },
+      reasoningEfforts: efforts.map(effort => ({ id: effort, name: effortLabel(effort) })),
+      ...preferred === undefined ? {} : { defaultReasoningEffort: preferred },
     }
   }
 
@@ -838,7 +838,7 @@ export class ChatGptAdapter {
     if (described === undefined) throw new Error(`no model named "${model}"`)
     const overrides = await this.modelOverrides()
     const contextWindow = overrides.contextWindows.get(model) ?? this.configuredContextWindow(model)
-    return toHarnessResolved(provider, described, contextWindow)
+    return toHarnessResolved(provider, listed ?? this.withMeasurement(described), contextWindow)
   }
 
   /** Snapshot the current selection before awaiting model facts or starting any HTTP attempt. */

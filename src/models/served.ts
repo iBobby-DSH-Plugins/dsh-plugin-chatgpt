@@ -54,6 +54,17 @@ export const SERVED_MODELS: readonly ServedModel[] = [
   { id: 'gpt-5.5', advertised: true, reasoningEfforts: ['none', 'low', 'medium', 'high', 'xhigh'] },
 ]
 
+/**
+ * The model-specific validator reported these efforts for both listed GPT-6.2
+ * models on 2026-11-26. This is not a completed turn: these ids must not be
+ * added to the roster when the account does not list them.
+ */
+const GPT_6_2_VALIDATED_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
+
+export function validatedListedReasoningEfforts(id: string): readonly string[] | undefined {
+  return id === 'gpt-6.2-astra' || id === 'gpt-6.2-sol' ? GPT_6_2_VALIDATED_EFFORTS : undefined
+}
+
 /** One model this route serves, and the facts measured about it. */
 export interface ServedModel {
   /** The model id to pass on a request. */

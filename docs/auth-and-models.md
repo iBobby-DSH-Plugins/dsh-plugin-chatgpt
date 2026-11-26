@@ -42,6 +42,8 @@ The grant is stored owner-only under `stateDir`. `attempt.submit()` rejects a ma
 
 One provider route, listed in **Settings → Models** like any built-in provider, with the model roster, context windows, and reasoning levels the account is entitled to. Selecting a model there is what puts it in the model selector; no separate picker is involved.
 
+Reasoning choices follow the account's live model directory unless an exact model ID has a recorded override. On 2026-11-26, a request with `minimal` was rejected by each of the ten tested models. Their model-specific errors listed `low`, `medium`, `high`, `xhigh`, and `max`; GPT-5.6 Sol/Terra/Luna, GPT-6 Sol/Luna, and GPT-6.1 Terra also listed `none`. None listed `ultra`. These corrections don't apply to newly listed IDs, even within the same family.
+
 Default model names and placeholders first match the full slug pattern `gpt-{number}-{letters}` (including decimal versions): `gpt-5.6-sol` becomes `GPT 5.6 Sol`, and `gpt-6-astra` becomes `GPT 6 Astra`. Other slugs keep their account or catalog names. Saved display-name overrides still take precedence.
 
 Set each model’s context window in **Settings → Models → ChatGPT → Models**. Each row offers four choices: **1M**, **800k**, **500k**, and **300k** (decimal tokens). Changes are saved on this installation and take effect the next time DSH resolves that model.

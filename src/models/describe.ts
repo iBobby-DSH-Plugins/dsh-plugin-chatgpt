@@ -135,40 +135,23 @@ function ordered(efforts: readonly { id: string, name: string, description?: str
 }
 
 /**
- * The reasoning efforts a model accepts.
- *
- * The bundled catalog's per-model map is treated as the authority, and the
- * account's listing is intersected with it. That ordering is not a preference: on
- * a live account the listing advertised `ultra` for `gpt-6-astra`, and the API
- * answered a request carrying it with `400 invalid_value` — while its error text
- * enumerated exactly the set the catalog already had. A listing entry is
- * advisory; a level the model rejects fails the whole request.
- *
- * When the listing names levels the catalog does not describe at all, the
- * intersection would hide a level that may well be real. That is the safer
- * mistake: a missing choice costs a selection, an invalid one costs the turn.
+ * The account's declared reasoning efforts. The bundled catalog supplies a
+ * fallback when the listing omits the field, not a filter on new declarations.
+ * The adapter applies known model-specific corrections by exact id.
  *
  * @param listed - what the account's listing reported.
  * @param entry - the bundled catalog's entry, when it has one.
  * @returns the efforts to offer, in escalation order.
  */
 function effortsOf(listed: ListedModel, entry: CatalogEntry | undefined) {
-  const fromCatalog = acceptedByCatalog(entry)
-  const fromListing = (listed.reasoningLevels ?? [])
+  if (listed.reasoningLevels === undefined) return ordered(acceptedByCatalog(entry) ?? [])
+  return ordered(listed.reasoningLevels
     .filter(level => level.effort.length > 0)
     .map(level => ({
       id: level.effort,
       name: effortLabel(level.effort),
       ...level.description === undefined ? {} : { description: level.description },
-    }))
-
-  if (fromCatalog === undefined) return ordered(fromListing)
-  if (fromListing.length === 0) return ordered(fromCatalog)
-  const accepted = new Set(fromCatalog.map(effort => effort.id))
-  const checked = fromListing.filter(effort => accepted.has(effort.id))
-  // An empty intersection means the two sources disagree completely; the
-  // catalog's set is the one that does not produce a rejected request.
-  return ordered(checked.length > 0 ? checked : fromCatalog)
+    })))
 }
 
 /**
@@ -235,7 +218,7 @@ export function describeModel(listed: ListedModel): DescribedModel {
     : `GPT ${match?.[1]} ${suffix.charAt(0).toUpperCase()}${suffix.slice(1)}`
   // Whether the listing itself described this model, rather than only naming it.
   const describedByEndpoint = listed.contextWindow !== undefined
-    || (listed.reasoningLevels !== undefined && listed.reasoningLevels.length > 0)
+    || listed.reasoningLevels !== undefined
     || listed.inputModalities !== undefined
   const efforts = effortsOf(listed, entry)
   const defaultEffort = defaultEffortOf(listed, efforts)
