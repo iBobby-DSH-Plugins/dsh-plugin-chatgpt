@@ -253,6 +253,15 @@ items. At most 8,192 prefix hashes are retained per attempt, with explicit
 are item/byte comparisons, **not** token counts or fingerprints of OpenAI's
 hidden rendered prefix.
 
+Version 2 adds serialized body/input byte lengths, per-field hashes for known
+settings, top-level and effective wire reasoning effort (after ordered
+`configuration_update` items), and the update/tool counts. Effort uses a fixed
+allowlist; unknown effort strings are only fingerprinted. `inputDifference`
+locates the first differing or appended item with its byte length, hash and
+allowlisted type/role, without its contents. It is `null` for identical inputs,
+no baseline, or a difference beyond the 8,192-item comparison cap; consult
+`comparison` and `prefixesTruncated` to distinguish these cases.
+
 Within the running adapter, comparison uses the last recorded wire-completed
 attempt in the same authorization/endpoint scope, provider, actual session and
 purpose group. Agent/compaction share a group. It reports the matching item
@@ -263,19 +272,45 @@ use retained JSONL records for offline comparison. Concurrent completions do not
 replace a newer baseline with an older-started attempt. Comparison is evidence
 about requests, never an assertion that OpenAI should have hit its cache.
 
+`previousCompleted` embeds that baseline's start/completion timestamps, response
+ID, request ID, usage and server fingerprints, so a nearby rotated record is
+not needed just to identify its result. Its gap in milliseconds uses a monotonic
+clock within the recorder. Every record carries a random `recorderId` and the
+Host process ID to distinguish restarts and concurrent Hosts; baselines are
+still in memory only. Response/end records include elapsed milliseconds to
+headers and the first observed payload, total observed duration, payload count
+and payload bytes. These timings include local stream consumption and are not
+measurements of server compute or proof that a prompt cache expired.
+
 Response/end records retain the HTTP status, `x-request-id`, Responses ID,
 returned model, known `service_tier`, a hash of `system_fingerprint`, and
 provider usage counters (including explicit cache zeroes). Missing counters
 remain missing; unavailable IDs/usage/diagnostics are `null` or explicitly marked
 absent. `prompt_cache_diagnostics` uses an allowlist of documented type/reason
 enums and nonnegative integer token counts. Unknown strings/IDs are hashed
-rather than copied; extra fields, free-text explanations and arbitrary headers
-are discarded. Request IDs with the standard `req_`/UUID form and Responses IDs
+rather than copied; extra fields and free-text explanations are discarded,
+with a full fingerprint of returned `prompt_cache_diagnostics` retained.
+Request IDs with the standard `req_`/UUID form and Responses IDs
 with `resp_` form remain readable for provider support correlation. Session UUIDs
 remain readable for matching DSH records; other identities and cache keys are
 fingerprints. Prompts, outputs, tool names/schemas, image bytes, opaque reasoning,
 error messages, endpoint URLs, email addresses, tokens and HTTP authorization or
 cookie headers are never written as content.
+
+The ID lookup also checks `request-id`, `openai-request-id` and
+`x-openai-request-id`, retaining all present candidates in `requestIds`; the
+first candidate in that order after `x-request-id` supplies `requestId`.
+`responseHeaderSha256` fingerprints only a fixed allowlist: those ID headers,
+`cf-ray`, `cf-cache-status`, `server`, `via`, `x-served-by`, `x-cache`,
+`x-cache-hits`, `x-amz-cf-pop`, `x-amz-cf-id`, `traceparent`, `tracestate`,
+`age`, `cache-control`, `date`, `retry-after`, `openai-processing-ms`,
+`x-openai-processing-ms`, `x-envoy-upstream-service-time`, `openai-version` and
+`x-openai-region`. Their values are never copied verbatim. An empty object means
+no allowlisted headers were returned; `null` means no headers were observed.
+Other headers, including cookies and authorization, are discarded. These are
+optional observations, not a claim that SIWC returns them. Edge/HTTP cache and
+routing headers do not identify the model worker or establish prompt-cache
+residency, hits or eviction; a changed fingerprint alone cannot prove causality.
 
 The official [cache diagnostic endpoint contract](https://developers.openai.com/api/docs/guides/prompt-caching/diagnostics)
 describes `prompt_cache_options.comparison_response_id` and returned streaming
@@ -296,7 +331,9 @@ plugin packages or source control. A Host restart is needed to load new code;
 the diagnostics switch is read before each new HTTP attempt and file write.
 
 Automated coverage checks actual prepared-body fingerprints, prefix comparisons,
-auth renewal/capability retries, content exclusion with adversarial extra fields,
+auth renewal/capability retries, alternative request IDs, header allowlisting,
+effective wire effort, monotonic gaps, first-item differences,
+content exclusion with adversarial extra fields,
 explicit zero vs missing counters, opt-out, rotation, symlinks, and honest failure/
 cancellation outcomes. These are synthetic transport tests, not a live SIWC
 cache-diagnostics acceptance test.

@@ -32,7 +32,7 @@ Tool additions preserve their history positions through `additional_tools`. Remo
 
 See [authentication and model settings](docs/auth-and-models.md) for headless use, account limits, attachments, and configuration details.
 
-Redacted request diagnostics are enabled by default in `<stateDir>/request-diagnostics.jsonl`. They record actual HTTP request fingerprints, cache identity fingerprints, server request IDs, usage, and returned cache diagnostics without prompt or credential contents. Set `requestDiagnostics: false` to disable them; see the [diagnostic contract](docs/cache-replay.md#redacted-request-diagnostics).
+Redacted request diagnostics are enabled by default in `<stateDir>/request-diagnostics.jsonl`. They record actual HTTP request fingerprints, cache identity fingerprints, server request IDs, allowlisted response-header fingerprints, request timings, usage, and returned cache diagnostics without prompt or credential contents. Set `requestDiagnostics: false` to disable them; see the [diagnostic contract](docs/cache-replay.md#redacted-request-diagnostics).
 
 ## Documentation
 

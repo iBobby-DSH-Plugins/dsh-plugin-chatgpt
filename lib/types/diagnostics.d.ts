@@ -21,6 +21,7 @@ export declare class RequestDiagnostics {
     private readonly baselines;
     private sequence;
     private warned;
+    private readonly recorderId;
     constructor(directory: string, enabled?: () => boolean);
     private warn;
     private write;

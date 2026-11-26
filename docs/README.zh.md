@@ -32,7 +32,7 @@ dsh plugin --profile desktop add "git+https://github.com/iBobbyTS/dsh-plugin-cha
 
 无头使用、账号限制、附件和配置细节见[授权与模型设置](auth-and-models.md)。
 
-脱敏请求诊断默认开启，保存在 `<stateDir>/request-diagnostics.jsonl`。记录实际 HTTP 请求指纹、缓存身份指纹、服务端请求 ID、用量及返回的缓存诊断，不记录提示词或凭据正文。设置 `requestDiagnostics: false` 可关闭；详见[诊断合同](cache-replay.md#redacted-request-diagnostics)。
+脱敏请求诊断默认开启，保存在 `<stateDir>/request-diagnostics.jsonl`。记录实际 HTTP 请求指纹、缓存身份指纹、服务端请求 ID、白名单响应头指纹、请求耗时、用量及返回的缓存诊断，不记录提示词或凭据正文。设置 `requestDiagnostics: false` 可关闭；详见[诊断合同](cache-replay.md#redacted-request-diagnostics)。
 
 ## 文档
 

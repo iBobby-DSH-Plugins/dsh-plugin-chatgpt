@@ -48,7 +48,8 @@ This fork retains the upstream package name for loading; that does not confer pe
 
 `requestDiagnostics` is a live Host setting, enabled by default. The request,
 response and end records live in `<stateDir>/request-diagnostics.jsonl` with
-three rotated backups. Read [the diagnostic contract](cache-replay.md#redacted-request-diagnostics)
+three rotated backups. Version 2 adds allowlisted header fingerprints, alternate
+request IDs, observed timings, baseline usage/gaps and effective wire effort. Read [the diagnostic contract](cache-replay.md#redacted-request-diagnostics)
 for the field meanings and privacy boundaries. Compare request records by actual
 session UUID/`sessionSha256`, then join outcomes by `attemptId`. Do not infer
 physical KV reuse or provider-side eviction solely from local prefix hashes.

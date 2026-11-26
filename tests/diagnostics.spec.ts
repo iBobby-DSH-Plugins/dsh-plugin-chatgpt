@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { performance } from 'node:perf_hooks'
 import { RequestDiagnostics, type DiagnosticContext } from '../src/diagnostics.ts'
 import { streamTurn, type StreamTurnOptions } from '../src/api/client.ts'
 import { ChatGptAdapter, type HarnessMessage } from '../src/adapter.ts'
@@ -217,9 +218,10 @@ it('does not regress the baseline on out-of-order completion and never claims a 
   let requests = records(path).filter(r => r.phase === 'request')
   assert.equal((requests[2]?.comparison as Record<string, unknown>).previousAttemptId, requests[1]?.attemptId)
   recorder.begin(JSON.stringify({ ...body, input: Array.from({ length: 8193 }, () => ({ type: 'message', content: 'x' })) }), undefined, 'endpoint', context)?.end('completed')
-  recorder.begin(JSON.stringify(body), undefined, 'endpoint', context)?.end('completed')
+  recorder.begin(JSON.stringify({ ...body, input: Array.from({ length: 8193 }, (_, i) => ({ type: 'message', content: i === 8192 ? 'changed' : 'x' })) }), undefined, 'endpoint', context)?.end('completed')
   requests = records(path).filter(r => r.phase === 'request')
   assert.equal((requests.at(-1)?.comparison as Record<string, unknown>).previousInputPreserved, null)
+  assert.equal(requests.at(-1)?.inputDifference, null)
 })
 
 it('reads the adapter opt-out live and stops even in-flight writes when disabled', async t => {
@@ -243,4 +245,87 @@ it('reads the adapter opt-out live and stops even in-flight writes when disabled
   enabled = true
   recorder.begin(JSON.stringify(body), undefined, 'endpoint', context)?.end('completed')
   assert.equal(records(path).filter(r => r.phase === 'request').at(-1)?.comparison, null)
+})
+
+it('captures allowlisted routing header hashes and alternative request IDs without recording arbitrary headers', async t => {
+  const path = directory(), recorder = new RequestDiagnostics(path)
+  t.mock.method(globalThis, 'fetch', async () => new Response(completed(), { headers: {
+    'openai-request-id': 'req_alternative', 'x-openai-request-id': 'TOP_SECRET_NONSTANDARD_ID',
+    'cf-ray': 'TOP_SECRET_EDGE_LOCATION', 'x-served-by': 'TOP_SECRET_BACKEND',
+    'cf-cache-status': 'DYNAMIC', 'cache-control': 'TOP_SECRET_CACHE_POLICY',
+    'openai-processing-ms': '123', 'traceparent': 'TOP_SECRET_TRACE',
+    'set-cookie': 'TOP_SECRET_COOKIE', authorization: 'TOP_SECRET_AUTH',
+    'x-custom-routing-secret': 'TOP_SECRET_OTHER',
+  } }))
+  await drain({ accessToken: 'secret', preparedBody: body, request: { model: 'm', messages: [] }, diagnostics: { recorder, context } })
+  const rows = records(path), response = rows.find(r => r.phase === 'response'), end = rows.at(-1)
+  assert.equal(rows[0]?.version, 2)
+  assert.equal(rows[0]?.recorderId, end?.recorderId)
+  assert.equal(rows[0]?.processId, process.pid)
+  assert.deepEqual(response?.requestId, { value: 'req_alternative', sha256: digest('req_alternative') })
+  assert.deepEqual((end?.requestIds as Record<string, unknown>)['x-openai-request-id'], { sha256: digest('TOP_SECRET_NONSTANDARD_ID') })
+  const headers = response?.responseHeaderSha256 as Record<string, unknown>
+  assert.equal(headers['cf-ray'], digest('TOP_SECRET_EDGE_LOCATION'))
+  assert.equal(headers['cf-cache-status'], digest('DYNAMIC'))
+  assert.equal(headers['openai-processing-ms'], digest('123'))
+  assert.equal(headers['set-cookie'], undefined)
+  assert.equal(headers['authorization'], undefined)
+  assert.equal(headers['x-custom-routing-secret'], undefined)
+  assert.deepEqual(end?.responseHeaderSha256, headers)
+  assert.equal(typeof end?.headersAfterMs, 'number')
+  assert.equal(typeof end?.firstPayloadAfterMs, 'number')
+  assert.ok(Number(end?.elapsedMs) >= Number(end?.headersAfterMs))
+  assert.equal(end?.payloadCount, 1)
+  assert.equal(end?.payloadBytes, Buffer.byteLength(completed().slice(6, -2)))
+  assert.doesNotMatch(readFileSync(join(path, 'request-diagnostics.jsonl'), 'utf8'), /TOP_SECRET|x-custom-routing-secret|set-cookie|"authorization"/)
+})
+
+it('keeps previous completion evidence and a monotonic gap alongside the exact first item difference', t => {
+  const path = directory(), recorder = new RequestDiagnostics(path)
+  let now = 10
+  t.mock.method(performance, 'now', () => now)
+  const first = recorder.begin(JSON.stringify(body), body.prompt_cache_key, 'endpoint', context)
+  first?.payload(JSON.stringify({ type: 'response.completed', response: { id: 'resp_previous', usage: { input_tokens: 123, input_tokens_details: { cached_tokens: 100 } } } }))
+  now = 30; first?.end('completed')
+  now = 190_030
+  const changed = { ...body, input: [body.input[0], { type: 'TOP_SECRET_TYPE', role: 'TOP_SECRET_ROLE', content: '中文_TOP_SECRET_CHANGED' }] }
+  recorder.begin(JSON.stringify(changed), body.prompt_cache_key, 'endpoint', context)?.end('completed')
+  const requests = records(path).filter(r => r.phase === 'request'), request = requests[1]
+  const previous = request?.previousCompleted as Record<string, unknown>
+  assert.equal(previous.attemptId, requests[0]?.attemptId)
+  assert.equal(previous.elapsedSinceCompletionMs, 190_000)
+  const evidence = previous.serverEvidence as Record<string, unknown>
+  assert.deepEqual(evidence.usage, { input_tokens: 123, cached_tokens: 100 })
+  assert.deepEqual(evidence.responseId, { value: 'resp_previous', sha256: digest('resp_previous') })
+  const diff = request?.inputDifference as Record<string, unknown>
+  assert.equal(diff.index, 1)
+  assert.deepEqual(diff.previous, { type: 'reasoning', typeSha256: digest('reasoning'), role: null,
+    bytes: Buffer.byteLength(JSON.stringify(body.input[1])), sha256: digest(JSON.stringify(body.input[1])) })
+  assert.equal((diff.current as Record<string, unknown>).type, null)
+  assert.equal((diff.current as Record<string, unknown>).typeSha256, digest('TOP_SECRET_TYPE'))
+  assert.equal(request?.wireBytes, Buffer.byteLength(JSON.stringify(changed)))
+  assert.equal(request?.inputBytes, Buffer.byteLength(JSON.stringify(changed.input)))
+  assert.doesNotMatch(readFileSync(join(path, 'request-diagnostics.jsonl'), 'utf8'), /TOP_SECRET/)
+})
+
+it('reports the effective wire effort after ordered updates and hashes unrecognized diagnostics', () => {
+  const path = directory(), recorder = new RequestDiagnostics(path)
+  const updated = { ...body, input: [...body.input,
+    { type: 'configuration_update', reasoning: { effort: 'high' } },
+    { type: 'configuration_update', reasoning: { effort: 'low' } }] }
+  const attempt = recorder.begin(JSON.stringify(updated), body.prompt_cache_key, 'endpoint', context)
+  const cache = { type: 'cache_miss', new_field: 'TOP_SECRET_DETAIL' }
+  attempt?.payload(JSON.stringify({ response: { prompt_cache_diagnostics: cache } }))
+  attempt?.end('completed')
+  recorder.begin(JSON.stringify(updated), body.prompt_cache_key, 'endpoint', context)?.end('completed')
+  const rs = records(path), req = rs[0]
+  assert.deepEqual(req?.wireConfiguration, { topLevelReasoningEffort: 'medium', effectiveReasoningEffort: 'low',
+    effectiveReasoningEffortSha256: digest('low'), configurationUpdateCount: 2, toolCount: 1 })
+  assert.deepEqual(req?.settingsFieldSha256, { model: digest(JSON.stringify(body.model)), stream: digest('true'), store: digest('false') })
+  assert.equal(rs.find(r => r.phase === 'end')?.promptCacheDiagnosticsSha256, digest(JSON.stringify(cache)))
+  assert.equal(rs.filter(r => r.phase === 'request')[1]?.inputDifference, null)
+  const unknown = recorder.begin(JSON.stringify({ ...body, reasoning: { effort: 'TOP_SECRET_EFFORT' } }), undefined, 'endpoint', context)
+  unknown?.end('completed')
+  assert.equal((records(path).filter(r => r.phase === 'request').at(-1)?.wireConfiguration as Record<string, unknown>).effectiveReasoningEffort, null)
+  assert.doesNotMatch(readFileSync(join(path, 'request-diagnostics.jsonl'), 'utf8'), /TOP_SECRET/)
 })
