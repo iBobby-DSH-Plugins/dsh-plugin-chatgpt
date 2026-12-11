@@ -1,6 +1,6 @@
 # Architecture
 
-[AGENTS](https://github.com/iBobbyTS/dsh-plugin-chatgpt/blob/main/AGENTS.md) owns development constraints. This document describes the provider implementation; [authentication/models](auth-and-models.md) covers user configuration.
+[AGENTS](https://github.com/iBobby-DSH-Plugins/dsh-plugin-chatgpt/blob/main/AGENTS.md) owns development constraints. This document describes the provider implementation; [authentication/models](auth-and-models.md) covers user configuration.
 
 ## Understand the implementation
 

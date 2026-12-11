@@ -1,6 +1,6 @@
 # Development
 
-[AGENTS](https://github.com/iBobbyTS/dsh-plugin-chatgpt/blob/main/AGENTS.md) owns the development contract. Use package.json's pinned pnpm and Node 22.19+ on the Node 22 line or Node 24.11+ for development tools. Plugin runtime requirements remain in package.json.
+[AGENTS](https://github.com/iBobby-DSH-Plugins/dsh-plugin-chatgpt/blob/main/AGENTS.md) owns the development contract. Use package.json's pinned pnpm and Node 22.19+ on the Node 22 line or Node 24.11+ for development tools. Plugin runtime requirements remain in package.json.
 
 ## Source, build and checks
 

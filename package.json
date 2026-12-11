@@ -18,13 +18,13 @@
     "name": "Kanner",
     "email": "kanner.chen@gmail.com"
   },
-  "homepage": "https://github.com/iBobbyTS/dsh-plugin-chatgpt#readme",
+  "homepage": "https://github.com/iBobby-DSH-Plugins/dsh-plugin-chatgpt#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/iBobbyTS/dsh-plugin-chatgpt.git"
+    "url": "git+https://github.com/iBobby-DSH-Plugins/dsh-plugin-chatgpt.git"
   },
   "bugs": {
-    "url": "https://github.com/iBobbyTS/dsh-plugin-chatgpt/issues"
+    "url": "https://github.com/iBobby-DSH-Plugins/dsh-plugin-chatgpt/issues"
   },
   "type": "module",
   "main": "lib/index.js",

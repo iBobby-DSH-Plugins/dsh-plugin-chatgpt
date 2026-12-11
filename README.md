@@ -4,7 +4,7 @@ English | [中文](docs/README.zh.md)
 
 Use a signed-in ChatGPT subscription as the `chatgpt` model provider in DSH. The plugin lists account models, preserves tool/reasoning replay, supports per-model context budgets, and optionally shares sanitized Codex quota windows with Usage Stats.
 
-This is the [iBobbyTS fork](https://github.com/iBobbyTS/dsh-plugin-chatgpt) of [ckanner/dsh-plugin-chatgpt](https://github.com/ckanner/dsh-plugin-chatgpt). Install this fork's prebuilt package below; the upstream npm package does not contain this fork's changes.
+This is the [iBobbyTS fork](https://github.com/iBobby-DSH-Plugins/dsh-plugin-chatgpt) of [ckanner/dsh-plugin-chatgpt](https://github.com/ckanner/dsh-plugin-chatgpt). Install this fork's prebuilt package below; the upstream npm package does not contain this fork's changes.
 
 ## Compatibility
 
@@ -17,7 +17,7 @@ In an isolated DSH 0.2.2-rc.2 Web instance, the signed-out ChatGPT card was visi
 Requires DSH, Node.js `^22.19.0 || >=24.0.0`, and pnpm for DSH plugin installation. Runtime JS is committed; installation needs no build:
 
 ```sh
-dsh plugin --profile desktop add "git+https://github.com/iBobbyTS/dsh-plugin-chatgpt.git"
+dsh plugin --profile desktop add "git+https://github.com/iBobby-DSH-Plugins/dsh-plugin-chatgpt.git"
 ```
 
 Restart the DSH Host and refresh the page. Update from the same fork and profile. For development, a locally built checkout can also be selected in the plugin manager; see Development for build commands.
@@ -39,5 +39,5 @@ Redacted request diagnostics are enabled by default in `<stateDir>/request-diagn
 - [Replay, reasoning-effort changes, and validation](docs/cache-replay.md)
 - [Usage accounting and unresolved limits](docs/usage-accounting.md)
 - [Codex quota setup and safety](docs/codex-quota.md)
-- [Architecture](docs/architecture.md) · [Development](docs/development.md) · [Development rules](https://github.com/iBobbyTS/dsh-plugin-chatgpt/blob/main/AGENTS.md)
-- [History](https://github.com/iBobbyTS/dsh-plugin-chatgpt/blob/main/CHANGELOG.md) · [MIT license](LICENSE)
+- [Architecture](docs/architecture.md) · [Development](docs/development.md) · [Development rules](https://github.com/iBobby-DSH-Plugins/dsh-plugin-chatgpt/blob/main/AGENTS.md)
+- [History](https://github.com/iBobby-DSH-Plugins/dsh-plugin-chatgpt/blob/main/CHANGELOG.md) · [MIT license](LICENSE)
